@@ -3,6 +3,18 @@
 from pydantic import BaseModel, Field, field_validator
 
 
+VALID_FINANCIAL_METRICS: frozenset[str] = frozenset(
+    {
+        "revenue",
+        "net_income",
+        "eps",
+        "gross_margin",
+        "operating_margin",
+        "debt_to_equity",
+        "free_cash_flow",
+    }
+)
+
 class GetCompanyProfileInput(BaseModel):
     """Input for get_company_profile tool."""
 
@@ -63,6 +75,21 @@ class CompareCompaniesInput(BaseModel):
         None,
         description="Metrics to compare (defaults to revenue, net_income, eps, gross_margin)",
     )
+
+    @field_validator("metrics")
+    @classmethod
+    def validate_metrics(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return v
+        if not v:
+            raise ValueError("metrics must not be empty when provided")
+        invalid = [m for m in v if m not in VALID_FINANCIAL_METRICS]
+        if invalid:
+            raise ValueError(
+                f"Invalid metrics: {', '.join(invalid)}. "
+                f"Allowed metrics: {', '.join(sorted(VALID_FINANCIAL_METRICS))}"
+            )
+        return v
 
 
 class GetStockPriceHistoryInput(BaseModel):

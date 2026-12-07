@@ -42,4 +42,18 @@ class Settings:
         )
 
 
-settings = Settings.from_env()
+_settings: Settings | None = None
+
+
+def get_settings() -> Settings:
+    """Return cached Settings instance, loading from env on first call."""
+    global _settings
+    if _settings is None:
+        _settings = Settings.from_env()
+    return _settings
+
+
+def __getattr__(name: str):
+    if name == "settings":
+        return get_settings()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

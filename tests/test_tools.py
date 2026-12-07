@@ -134,6 +134,14 @@ class TestInputValidation:
         p = CompareCompaniesInput(tickers=["AAPL", "MSFT"])
         assert len(p.tickers) == 2
 
+
+    def test_compare_companies_invalid_metric(self):
+        from src.validators.input_validator import CompareCompaniesInput
+
+        with pytest.raises(Exception):
+            CompareCompaniesInput(
+                tickers=["AAPL", "MSFT"], metrics=["revenue", "unknown_metric"]
+            )
     def test_financial_report_invalid_quarter(self):
         from src.validators.input_validator import GetFinancialReportInput
 
@@ -241,6 +249,23 @@ class TestSearchCompanies:
             assert data["status"] == "success"
             assert data["data"]["count"] == 1
 
+
+    @pytest.mark.asyncio
+    async def test_exact_count_and_ilike_escape(self):
+        mock_res = make_mock_result([SAMPLE_COMPANY])
+        mock_res.count = 5
+        query = make_chainable_query(mock_res)
+        mock_client = MagicMock()
+        mock_client.table.return_value = query
+
+        with patch("src.db.queries.get_supabase_client", return_value=mock_client):
+            from src.server import search_companies
+
+            result = await search_companies(sector="Tech_100%")
+            data = json.loads(result)
+            assert data["status"] == "success"
+            assert data["data"]["count"] == 5
+            query.ilike.assert_called_once_with("sector", r"%Tech\_100\%%")
 
 class TestGetFinancialReport:
     """Test get_financial_report tool."""
