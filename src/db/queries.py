@@ -9,6 +9,11 @@ from src.utils.errors import DatabaseError, NotFoundError
 from src.validators.input_validator import SearchCompaniesInput, ScreenStocksInput
 
 
+
+def _escape_ilike(value: str) -> str:
+    """Escape SQL LIKE/ILIKE wildcard characters (\\, %, _)."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
 async def _resolve_ticker(ticker: str) -> dict[str, Any]:
     """Resolve a ticker symbol to a company record. Raises NotFoundError."""
     client = get_supabase_client()
@@ -42,7 +47,7 @@ async def get_company_by_ticker_or_name(identifier: str) -> dict[str, Any]:
         result = (
             client.table("companies")
             .select("*")
-            .ilike("name", f"%{identifier}%")
+            .ilike("name", f"%{_escape_ilike(identifier)}%")
             .execute()
         )
         if result.data:
@@ -60,18 +65,19 @@ async def search_companies(filters: SearchCompaniesInput) -> dict[str, Any]:
         query = client.table("companies").select("*", count="exact")
 
         if filters.sector:
-            query = query.ilike("sector", f"%{filters.sector}%")
+            query = query.ilike("sector", f"%{_escape_ilike(filters.sector)}%")
         if filters.industry:
-            query = query.ilike("industry", f"%{filters.industry}%")
+            query = query.ilike("industry", f"%{_escape_ilike(filters.industry)}%")
         if filters.min_market_cap is not None:
             query = query.gte("market_cap", filters.min_market_cap)
         if filters.max_market_cap is not None:
             query = query.lte("market_cap", filters.max_market_cap)
         if filters.country:
-            query = query.ilike("country", f"%{filters.country}%")
+            query = query.ilike("country", f"%{_escape_ilike(filters.country)}%")
 
         result = query.execute()
-        return {"companies": result.data, "count": len(result.data)}
+        count = result.count if isinstance(result.count, int) else len(result.data)
+        return {"companies": result.data, "count": count}
     except Exception as e:
         raise DatabaseError(f"Company search failed: {e}")
 
@@ -190,7 +196,7 @@ async def get_analyst_ratings(
         )
 
         if firm:
-            query = query.ilike("analyst_firm", f"%{firm}%")
+            query = query.ilike("analyst_firm", f"%{_escape_ilike(firm)}%")
 
         result = query.execute()
         ratings = result.data
@@ -228,7 +234,7 @@ async def screen_stocks(criteria: ScreenStocksInput) -> list[dict[str, Any]]:
         # Fetch all companies (optionally filtered by sector)
         company_query = client.table("companies").select("*")
         if criteria.sector:
-            company_query = company_query.ilike("sector", f"%{criteria.sector}%")
+            company_query = company_query.ilike("sector", f"%{_escape_ilike(criteria.sector)}%")
         companies_result = company_query.execute()
 
         results: list[dict[str, Any]] = []
@@ -299,7 +305,7 @@ async def get_sector_overview(sector: str) -> dict[str, Any]:
         companies_result = (
             client.table("companies")
             .select("*")
-            .ilike("sector", f"%{sector}%")
+            .ilike("sector", f"%{_escape_ilike(sector)}%")
             .execute()
         )
 
